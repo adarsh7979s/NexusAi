@@ -1,0 +1,44 @@
+# Nexus AI - AI Service Dependencies (Phase 1 + Phase 2)
+# ========================================================
+
+# Web framework
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+
+# Ollama Python client
+ollama>=0.4.0
+
+# Schema validation (included with FastAPI, pinned for clarity)
+pydantic>=2.9.0
+
+# Environment variable management
+python-dotenv>=1.0.0
+
+# SSE support for streaming responses
+sse-starlette>=2.0.0
+
+# --- Phase 2: RAG ---
+
+# PDF text extraction
+pypdf>=4.0.0
+
+# Vector database
+chromadb>=0.5.0
+
+# Testing
+pytest>=8.0.0
+pytest-asyncio>=0.24.0
+httpx>=0.27.0
+
+# --- Phase 4: LangChain Integration ---
+langchain>=1.5.0
+langchain-core>=1.8.0
+langchain-community>=0.4.0
+langchain-ollama>=1.1.0
+langchain-chroma>=1.1.0
+langchain-text-splitters>=1.1.0
+
+# --- Phase 5: LangGraph & Agentic AI ---
+langgraph>=1.2.0
+langgraph-checkpoint-sqlite>=3.0.0

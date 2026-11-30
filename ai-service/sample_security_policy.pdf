@@ -1,0 +1,81 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 2
+/Kids [ 4 0 R 5 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents <<
+/Length 1761
+>>
+stream
+BT /F1 12 Tf 50 720 Td (NexusCorp Information Security Policy and Cryptographic Architecture - Doc SEC-POL-2024-V3) Tj ET BT /F1 10 Tf 50 690 Td (Policy Version: 3.2, Ratified on November 15, 2024 by Chief Information Security Officer Dr. Aris Thorne.) Tj ET BT /F1 10 Tf 50 670 Td (Data At Rest Encryption: All customer documents and vector databases must be encrypted using AES-256-GCM.) Tj ET BT /F1 10 Tf 50 650 Td (Data In Transit Encryption: Mandatory TLS 1.3 transport security using Curve25519 and RSA-4096 keys.) Tj ET BT /F1 10 Tf 50 630 Td (Cryptographic modules are audited for compliance with FIPS 140-3 Level 3 certification standards.) Tj ET BT /F1 10 Tf 50 610 Td (Key Management: Master root keys are automatically rotated every 90 days via dedicated Hardware Security Modules HSM.) Tj ET BT /F1 10 Tf 50 590 Td (Authentication Policy: Multi-Factor Authentication MFA is mandatory for all personnel using FIDO2 WebAuthn keys.) Tj ET BT /F1 10 Tf 50 570 Td (Access Control Model: Granular Role-Based Access Control RBAC enforces strict least-privilege principles.) Tj ET BT /F1 10 Tf 50 550 Td (Session Security: Enterprise application sessions timeout after 15 minutes of user inactivity.) Tj ET BT /F1 10 Tf 50 530 Td (Lockout Threshold: A maximum of 3 consecutive failed login attempts triggers an immediate 30-minute lockout.) Tj ET BT /F1 10 Tf 50 510 Td (Data Retention Schedule: Financial transaction ledgers are retained for 7 years in cold storage.) Tj ET BT /F1 10 Tf 50 490 Td (Operational Server Logs: Access logs and network telemetry are retained for exactly 90 days before secure purge.) Tj ET BT /F1 10 Tf 50 470 Td (Compliance: Aligns with international privacy standards including GDPR Article 32 and CCPA requirements.) Tj ET 
+endstream
+>>
+endobj
+5 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents <<
+/Length 1580
+>>
+stream
+BT /F1 12 Tf 50 720 Td (NexusCorp Security Incident Response, SLAs, and Vulnerability Management - Page 2) Tj ET BT /F1 10 Tf 50 690 Td (Incident Classification: Critical outages and breaches are classified as SEV-1 emergency events.) Tj ET BT /F1 10 Tf 50 670 Td (Incident Response SLA: Level 1 on-call security response within 15 minutes of alarm trigger.) Tj ET BT /F1 10 Tf 50 650 Td (Engineering Escalation: Level 2 engineering escalation must be initiated within 30 minutes of triage.) Tj ET BT /F1 10 Tf 50 630 Td (Resolution Metric: SEV-1 Mean Time To Resolution MTTR target is strictly under 45 minutes.) Tj ET BT /F1 10 Tf 50 610 Td (System Availability: NexusCorp enterprise SLA guarantees 99.99 percent availability across production nodes.) Tj ET BT /F1 10 Tf 50 590 Td (Vulnerability Remediation: Critical CVEs with CVSS 9.0 or higher such as CVE-2024-8891 must be patched in 24 hours.) Tj ET BT /F1 10 Tf 50 570 Td (High severity vulnerabilities must be remediated within 7 days, and medium severity within 30 days.) Tj ET BT /F1 10 Tf 50 550 Td (Disaster Recovery Failover: Primary Zurich facility failover to Reykjavik data center achieves RTO of 12 minutes.) Tj ET BT /F1 10 Tf 50 530 Td (Recovery Point Objective: Disaster recovery synchronization maintains RPO of 0 seconds with synchronous replication.) Tj ET BT /F1 10 Tf 50 510 Td (Bug Bounty Program: Awarded $125,000 across 42 verified vulnerability submissions in FY2024.) Tj ET BT /F1 10 Tf 50 490 Td (Security Operations Center: The 24/7 global SOC monitoring center is directed by Kendra Shaw.) Tj ET 
+endstream
+>>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000119 00000 n 
+0000000168 00000 n 
+0000002141 00000 n 
+trailer
+<<
+/Size 6
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+3933
+%%EOF

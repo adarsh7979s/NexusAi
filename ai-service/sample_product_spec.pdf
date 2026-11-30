@@ -1,0 +1,58 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 1
+/Kids [ 4 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents <<
+/Length 1491
+>>
+stream
+BT /F1 12 Tf 50 720 Td (NexusCorp Project Orion Technical Architecture Specification - Doc ENG-SPEC-V4) Tj ET BT /F1 10 Tf 50 690 Td (System Overview: Project Orion runs the Nexus Agent Engine version 2.4 on local Ollama runtimes.) Tj ET BT /F1 10 Tf 50 670 Td (Inference Model: Generation uses Llama 3.2 3B running locally with 128k context support.) Tj ET BT /F1 10 Tf 50 650 Td (Embedding Architecture: Semantic vectors generated via nomic-embed-text with 768 dimensions.) Tj ET BT /F1 10 Tf 50 630 Td (Vector Database: Local persistent ChromaDB with cosine similarity indexing and HNSW graph traversal.) Tj ET BT /F1 10 Tf 50 610 Td (Lexical Search: BM25Okapi sparse retrieval implemented with parameters k1=1.5 and b=0.75.) Tj ET BT /F1 10 Tf 50 590 Td (Hybrid Fusion: Reciprocal Rank Fusion RRF combines rankings using constant k=60.) Tj ET BT /F1 10 Tf 50 570 Td (Hardware Profile: Minimum system requirement is 16GB RAM and NVIDIA RTX 3050 Ti with 4GB VRAM.) Tj ET BT /F1 10 Tf 50 550 Td (API Architecture: Asynchronous FastAPI server running on Uvicorn with HTTP and SSE streaming endpoints.) Tj ET BT /F1 10 Tf 50 530 Td (Search Benchmarks: BM25 keyword search latency averages 35 milliseconds for top-10 retrieval.) Tj ET BT /F1 10 Tf 50 510 Td (Dense Search Benchmarks: Dense vector retrieval latency averages 850 milliseconds on GPU embeddings.) Tj ET BT /F1 10 Tf 50 490 Td (Principal Systems Architect: The core Orion architecture was designed by engineer Liam Thorne.) Tj ET 
+endstream
+>>
+endobj
+xref
+0 5
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000113 00000 n 
+0000000162 00000 n 
+trailer
+<<
+/Size 5
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+1865
+%%EOF
