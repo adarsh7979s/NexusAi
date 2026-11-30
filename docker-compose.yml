@@ -1,0 +1,100 @@
+services:
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: nexus-ai-service
+    restart: unless-stopped
+    environment:
+      - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
+      - EMBED_PROVIDER=${EMBED_PROVIDER:-ollama}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2:3b}
+      - OLLAMA_EMBED_MODEL=${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-llama3.2:3b}
+      - EMBED_BASE_URL=${EMBED_BASE_URL:-}
+      - EMBED_API_KEY=${EMBED_API_KEY:-}
+      - EMBED_MODEL=${EMBED_MODEL:-nomic-embed-text}
+      - NEXUS_INTERNAL_API_KEY=${NEXUS_INTERNAL_API_KEY:-dev-internal-key-change-me}
+      - NEXUS_CORS_ORIGINS=${CORS_ORIGIN:-http://localhost:8080,http://localhost:5173}
+      - NEXUS_CHROMA_DIR=/app/chroma_data
+      - NEXUS_UPLOAD_DIR=/app/uploads
+      - NEXUS_AGENT_SQLITE_DB=/app/data/agent_checkpoints.db
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ai_uploads:/app/uploads
+      - ai_chroma:/app/chroma_data
+      - ai_checkpoints:/app/data
+      - demo_corpus_vol:/app/demo_corpus
+    networks:
+      - nexus-internal
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  gateway:
+    build:
+      context: ./backend/nodejs
+      dockerfile: Dockerfile
+    container_name: nexus-gateway
+    restart: unless-stopped
+    depends_on:
+      ai-service:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+      - AI_SERVICE_URL=http://ai-service:8000
+      - NEXUS_INTERNAL_API_KEY=${NEXUS_INTERNAL_API_KEY:-dev-internal-key-change-me}
+      - JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-in-production-32ch}
+      - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:8080,http://localhost:5173}
+      - GATEWAY_DB_PATH=/app/data/nexus_gateway.db
+      - ENABLE_DEMO_MODE=${ENABLE_DEMO_MODE:-true}
+      - DEMO_USER_NAME=${DEMO_USER_NAME:-Alex Mercer (Demo)}
+      - DEMO_USER_EMAIL=${DEMO_USER_EMAIL:-demo@nexusai.local}
+      - DEMO_USER_PASSWORD=${DEMO_USER_PASSWORD:-}
+      - DEMO_CORPUS_DIR=/app/demo_corpus
+    volumes:
+      - gateway_data:/app/data
+      - demo_corpus_vol:/app/demo_corpus:ro
+    networks:
+      - nexus-internal
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_BASE_URL=/api
+    container_name: nexus-frontend
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    networks:
+      - nexus-internal
+
+volumes:
+  ai_uploads:
+  ai_chroma:
+  ai_checkpoints:
+  gateway_data:
+  demo_corpus_vol:
+
+networks:
+  nexus-internal:
+    driver: bridge

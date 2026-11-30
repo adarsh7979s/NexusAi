@@ -73,12 +73,14 @@ class ChatResponse(BaseModel):
 class HealthStatus(BaseModel):
     """Returned by GET /health."""
     status: str = Field(..., description="Overall service status")
-    ollama_connected: bool = Field(..., description="Whether Ollama is reachable")
+    ollama_connected: bool = Field(..., description="Whether LLM provider is reachable")
     model_available: bool = Field(..., description="Whether the configured model is available")
     model: str = Field(..., description="Configured model name")
-    ollama_url: str = Field(..., description="Ollama base URL")
+    ollama_url: str = Field(..., description="Configured inference base URL or mode")
     embedding_model: str = Field(default="", description="Embedding model name")
     embedding_model_available: bool = Field(default=False, description="Whether the embedding model is available")
+    llm_provider: str = Field(default="ollama", description="Active LLM provider backend")
+    embed_provider: str = Field(default="ollama", description="Active embedding provider backend")
 
 
 class AppInfo(BaseModel):
@@ -175,6 +177,10 @@ class RAGQueryRequest(BaseModel):
         default=None,
         description="Selectable RAG pipeline: 'custom' or 'langchain' (defaults to server config)",
     )
+    user_id: Optional[str] = Field(
+        default=None,
+        description="Optional tenant/user identifier for strict document isolation",
+    )
     conversation_history: list[Message] = Field(
         default_factory=list,
         description="Previous conversation turns for context resolution and query rewriting",
@@ -246,6 +252,10 @@ class RAGSearchRequest(BaseModel):
         default=None,
         description="Selectable RAG pipeline: 'custom' or 'langchain' (defaults to server config)",
     )
+    user_id: Optional[str] = Field(
+        default=None,
+        description="Optional tenant/user identifier for strict document isolation",
+    )
 
 
 class SearchResultResponse(BaseModel):
@@ -315,6 +325,7 @@ class AgentChatRequest(BaseModel):
     """Body for POST /agent/chat."""
     query: str = Field(..., min_length=1, max_length=10000, description="User instruction or question for the agent")
     conversation_id: Optional[str] = Field(default="default", description="Session thread ID for conversational memory")
+    user_id: Optional[str] = Field(default=None, description="Optional tenant/user identifier for document & checkpoint isolation")
     conversation_history: list[Message] = Field(default_factory=list, description="Optional conversational history context")
     approval_status: Optional[Literal["approved", "rejected"]] = Field(
         default=None,

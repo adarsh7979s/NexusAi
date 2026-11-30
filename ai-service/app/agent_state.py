@@ -67,6 +67,7 @@ class AgentState(TypedDict, total=False):
     # 1. Inputs & Identity
     query: str
     thread_id: str
+    user_id: Optional[str]
     conversation_history: List[Dict[str, str]]
 
     # 2. Intent & Routing

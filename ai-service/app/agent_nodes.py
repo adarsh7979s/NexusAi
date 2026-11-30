@@ -43,6 +43,7 @@ from app.agent_tools import (
     search_documents_tool,
     search_specific_document_tool,
 )
+from app.security_utils import sanitize_retrieved_chunk, wrap_untrusted_context
 from app.config import OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_TIMEOUT
 from app.llm import generate_response
 from app.query_rewriter import rewrite_query
@@ -191,12 +192,15 @@ async def retrieve_documents_node(state: AgentState) -> Dict[str, Any]:
     query = state.get("rewritten_query") or state.get("query", "")
     intent = state.get("intent", "retrieve_all")
     target_doc = state.get("target_document")
+    user_id = state.get("user_id")
 
     try:
         if intent == "retrieve_specific" and target_doc:
-            search_res = await search_specific_document_tool(query=query, document_name_or_id=target_doc, top_k=5)
+            search_res = await search_specific_document_tool(
+                query=query, document_name_or_id=target_doc, top_k=5, user_id=user_id
+            )
         else:
-            search_res = await search_documents_tool(query=query, top_k=5)
+            search_res = await search_documents_tool(query=query, top_k=5, user_id=user_id)
         raw_results = search_res.get("results", [])
     except Exception as exc:
         logger.error("Document retrieval failed in retrieve_documents_node: %s", exc)
@@ -340,7 +344,7 @@ async def execute_tools_node(state: AgentState) -> Dict[str, Any]:
         }
 
     elif intent == "tool_metadata":
-        meta_res = await list_available_documents_tool()
+        meta_res = await list_available_documents_tool(user_id=state.get("user_id"))
         records.append({
             "tool_name": "list_available_documents",
             "args": {},
@@ -357,7 +361,11 @@ async def execute_tools_node(state: AgentState) -> Dict[str, Any]:
         if approval == "approved" and pending:
             doc_id = pending["parameters"].get("document_id", "nexuscorp_report")
             fmt = pending["parameters"].get("format", "markdown")
-            export_res = export_document_summary_tool(document_id=doc_id, summary_format=fmt)
+            export_res = export_document_summary_tool(
+                document_id=doc_id,
+                summary_format=fmt,
+                user_id=state.get("user_id"),
+            )
             records.append({
                 "tool_name": "export_document_summary",
                 "args": pending["parameters"],
@@ -494,9 +502,10 @@ async def generate_rag_answer_node(state: AgentState) -> Dict[str, Any]:
 
     for i, c in enumerate(chunks, 1):
         pages_str = ", ".join(str(p) for p in c["page_numbers"])
+        safe_content = sanitize_retrieved_chunk(c["content"])
         sections.append(
             f"[Source {i}] Document: {c['document_name']} | Pages: {pages_str}\n"
-            f"{c['content']}"
+            f"{safe_content}"
         )
         key = (c["document_name"], tuple(c["page_numbers"]))
         if key not in seen:
@@ -508,7 +517,7 @@ async def generate_rag_answer_node(state: AgentState) -> Dict[str, Any]:
                 "relevance_score": c["relevance_score"],
             })
 
-    context_block = "\n\n---\n\n".join(sections)
+    context_block = wrap_untrusted_context("\n\n---\n\n".join(sections))
     user_prompt = f"CONTEXT:\n{context_block}\n\n---\n\nQUESTION: {query}"
 
     try:

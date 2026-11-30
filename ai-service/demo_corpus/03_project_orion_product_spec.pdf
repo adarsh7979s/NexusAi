@@ -1,0 +1,81 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 2
+/Kids [ 4 0 R 5 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents <<
+/Length 986
+>>
+stream
+BT /F1 13 Tf 50 735 Td (Project Orion Technical Architecture Specification \(ENG-SPEC-V4\) - Page 1) Tj ET BT /F1 10 Tf 50 700 Td (System Overview: Project Orion powers the Nexus Agent Engine v2.4 with dual RAG and LangGraph routing.) Tj ET BT /F1 10 Tf 50 678 Td (Local Language Model: Uses Llama 3.2 3B via Ollama \(or configurable OpenAI-compatible hosted APIs\).) Tj ET BT /F1 10 Tf 50 656 Td (Embedding Model: Generates 768-dimensional semantic vectors using nomic-embed-text.) Tj ET BT /F1 10 Tf 50 634 Td (Vector Storage: Persistent ChromaDB collection configured with cosine distance and HNSW indexing.) Tj ET BT /F1 10 Tf 50 612 Td (Sparse Lexical Index: Custom BM25Okapi retriever parameterized with k1=1.5 and b=0.75.) Tj ET BT /F1 10 Tf 50 590 Td (Hybrid Fusion: Reciprocal Rank Fusion \(RRF\) merges dense and sparse rankings with constant k=60.) Tj ET BT /F1 10 Tf 50 568 Td (Principal Systems Architect: Core retrieval and fusion engine architected by Liam Thorne.) Tj ET
+endstream
+>>
+endobj
+5 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents <<
+/Length 881
+>>
+stream
+BT /F1 13 Tf 50 735 Td (Project Orion Agent Workflow and Latency Benchmarks - Page 2) Tj ET BT /F1 10 Tf 50 700 Td (Stateful Checkpointing: LangGraph StateGraph persists checkpoints to SQLite in WAL mode across restarts.) Tj ET BT /F1 10 Tf 50 678 Td (Safety Controls: Mathematical queries route through an AST-validated calculator \(max 200 chars, exp<=100\).) Tj ET BT /F1 10 Tf 50 656 Td (Human-in-the-Loop Gate: Sensitive export actions pause execution until explicit operator approval.) Tj ET BT /F1 10 Tf 50 634 Td (BM25 Latency Benchmark: Average sparse keyword lookup executes in 35 milliseconds for top-10 candidates.) Tj ET BT /F1 10 Tf 50 612 Td (Dense Search Benchmark: Average vector embedding + ChromaDB lookup completes in 850 milliseconds.) Tj ET BT /F1 10 Tf 50 590 Td (Hardware Baseline: Verified on 16GB system RAM and NVIDIA RTX 3050 Ti GPU \(4GB VRAM\).) Tj ET
+endstream
+>>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000119 00000 n 
+0000000168 00000 n 
+0000001365 00000 n 
+trailer
+<<
+/Size 6
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+2457
+%%EOF

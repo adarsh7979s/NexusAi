@@ -104,6 +104,7 @@ def store_chunks(
     chunks: list[TextChunk],
     embeddings: list[list[float]],
     document_id: str,
+    user_id: str | None = None,
 ) -> int:
     """
     Store chunks and their embeddings in ChromaDB.
@@ -116,6 +117,8 @@ def store_chunks(
         Corresponding embedding vectors (same order & length as chunks).
     document_id : str
         Unique document identifier (used for filtering / deletion).
+    user_id : str | None
+        Owning user identifier for multi-tenant isolation.
 
     Returns
     -------
@@ -123,6 +126,7 @@ def store_chunks(
         Number of chunks stored.
     """
     collection = _get_collection()
+    owner_id = user_id or "global"
 
     ids: list[str] = []
     documents: list[str] = []
@@ -141,6 +145,7 @@ def store_chunks(
             "document_name": chunk.document_name,
             "page_numbers": ",".join(str(p) for p in chunk.page_numbers),
             "chunk_index": chunk.chunk_index,
+            "user_id": owner_id,
         })
         valid_embeddings.append(embedding)
 
@@ -157,9 +162,9 @@ def store_chunks(
 
     # Sync valid chunks into in-memory BM25 index
     valid_chunks = [c for c, emb in zip(chunks, embeddings) if emb]
-    get_bm25_index().add_chunks(valid_chunks, document_id=document_id)
+    get_bm25_index().add_chunks(valid_chunks, document_id=document_id, user_id=owner_id)
 
-    logger.info("Stored %d chunks for document '%s'", len(ids), document_id)
+    logger.info("Stored %d chunks for document '%s' (user=%s)", len(ids), document_id, owner_id)
     return len(ids)
 
 
@@ -169,6 +174,7 @@ def search_similar(
     document_id: str | None = None,
     document_name: str | None = None,
     page_number: int | None = None,
+    user_id: str | None = None,
 ) -> list[SearchResult]:
     """
     Find the most similar chunks to a query embedding.
@@ -185,6 +191,8 @@ def search_similar(
         If provided, restrict search to this document name.
     page_number : int | None
         If provided, restrict search to chunks on this page.
+    user_id : str | None
+        If provided, restrict search to documents owned by this user.
 
     Returns
     -------
@@ -197,6 +205,8 @@ def search_similar(
         return []
 
     filter_conditions: list[dict] = []
+    if user_id is not None:
+        filter_conditions.append({"user_id": user_id})
     if document_id:
         filter_conditions.append({"document_id": document_id})
     if document_name:
@@ -248,18 +258,25 @@ def search_similar(
     return search_results
 
 
-def delete_document(document_id: str) -> int:
+def delete_document(document_id: str, user_id: str | None = None) -> int:
     """
     Delete all chunks belonging to a document.
+    When user_id is provided, enforces strict ownership check.
 
     Returns the number of chunks deleted.
     """
     collection = _get_collection()
 
-    # Find all chunk IDs for this document
+    where_clause: dict = (
+        {"$and": [{"document_id": document_id}, {"user_id": user_id}]}
+        if user_id is not None
+        else {"document_id": document_id}
+    )
+
+    # Find all chunk IDs for this document (and user if scoped)
     try:
         existing = collection.get(
-            where={"document_id": document_id},
+            where=where_clause,
             include=[],
         )
     except Exception:
@@ -300,16 +317,21 @@ def sync_bm25_from_vector_store() -> int:
             chunk_index=int(meta.get("chunk_index", 0)),
             metadata=meta,
         )
-        get_bm25_index().add_chunk(chunk, document_id=meta.get("document_id", "unknown"))
+        get_bm25_index().add_chunk(
+            chunk,
+            document_id=meta.get("document_id", "unknown"),
+            user_id=meta.get("user_id", "global"),
+        )
         count += 1
 
     logger.info("Synchronized %d chunks from ChromaDB into BM25 index", count)
     return count
 
 
-def list_documents() -> list[DocumentInfo]:
+def list_documents(user_id: str | None = None) -> list[DocumentInfo]:
     """
     List all documents currently stored in the vector database.
+    When user_id is provided, returns only documents owned by that user.
 
     Returns
     -------
@@ -321,7 +343,11 @@ def list_documents() -> list[DocumentInfo]:
     if collection.count() == 0:
         return []
 
-    all_data = collection.get(include=["metadatas"])
+    get_kwargs: dict = {"include": ["metadatas"]}
+    if user_id is not None:
+        get_kwargs["where"] = {"user_id": user_id}
+
+    all_data = collection.get(**get_kwargs)
 
     # Group by document_id
     doc_map: dict[str, dict] = {}
@@ -350,12 +376,17 @@ def list_documents() -> list[DocumentInfo]:
     ]
 
 
-def document_exists(document_id: str) -> bool:
-    """Check if a document with this ID already exists."""
+def document_exists(document_id: str, user_id: str | None = None) -> bool:
+    """Check if a document with this ID already exists (scoped by user_id if given)."""
     collection = _get_collection()
+    where_clause: dict = (
+        {"$and": [{"document_id": document_id}, {"user_id": user_id}]}
+        if user_id is not None
+        else {"document_id": document_id}
+    )
     try:
         result = collection.get(
-            where={"document_id": document_id},
+            where=where_clause,
             include=[],
             limit=1,
         )

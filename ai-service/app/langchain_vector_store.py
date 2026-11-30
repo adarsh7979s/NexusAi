@@ -43,6 +43,7 @@ def get_langchain_retriever(
     document_id: str | None = None,
     document_name: str | None = None,
     page_number: int | None = None,
+    user_id: str | None = None,
 ) -> VectorStoreRetriever:
     """
     Construct a LangChain retriever with optional metadata filters.
@@ -50,6 +51,8 @@ def get_langchain_retriever(
     lc_store = get_langchain_vector_store()
 
     filter_conditions: list[dict] = []
+    if user_id is not None:
+        filter_conditions.append({"user_id": user_id})
     if document_id:
         filter_conditions.append({"document_id": document_id})
     if document_name:
@@ -78,6 +81,7 @@ async def langchain_similarity_search(
     document_id: str | None = None,
     document_name: str | None = None,
     page_number: int | None = None,
+    user_id: str | None = None,
 ) -> list[SearchResult]:
     """
     Perform dense vector search through the LangChain Chroma wrapper and return
@@ -86,6 +90,8 @@ async def langchain_similarity_search(
     lc_store = get_langchain_vector_store()
 
     filter_conditions: list[dict] = []
+    if user_id is not None:
+        filter_conditions.append({"user_id": user_id})
     if document_id:
         filter_conditions.append({"document_id": document_id})
     if document_name:

@@ -124,17 +124,27 @@ async def rewrite_query(
     )
 
     try:
-        client = AsyncClient(host=OLLAMA_BASE_URL, timeout=OLLAMA_TIMEOUT)
-        result = await client.chat(
-            model=target_model,
-            messages=[
-                {"role": "system", "content": QUERY_REWRITE_SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            stream=False,
-        )
+        from app import config
+        if config.LLM_PROVIDER != "ollama":
+            from app.llm import generate_response
+            rewritten_raw, _ = await generate_response(
+                user_message=user_prompt,
+                system_prompt=QUERY_REWRITE_SYSTEM_PROMPT,
+                model=target_model,
+            )
+            rewritten = rewritten_raw.strip().strip('"').strip("'")
+        else:
+            client = AsyncClient(host=OLLAMA_BASE_URL, timeout=OLLAMA_TIMEOUT)
+            result = await client.chat(
+                model=target_model,
+                messages=[
+                    {"role": "system", "content": QUERY_REWRITE_SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                stream=False,
+            )
 
-        rewritten = result.message.content.strip().strip('"').strip("'")
+            rewritten = result.message.content.strip().strip('"').strip("'")
 
         # Basic sanity checks on rewritten output
         if not rewritten or len(rewritten) < 3:

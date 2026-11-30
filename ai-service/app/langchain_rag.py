@@ -21,8 +21,11 @@ from langchain_core.runnables import RunnablePassthrough
 from app.config import OLLAMA_MODEL, RAG_SYSTEM_PROMPT, RAG_TOP_K
 from app.langchain_llm import get_chat_model
 from app.langchain_vector_store import get_langchain_retriever, langchain_similarity_search
+from app.llm import generate_response as adapter_generate_response
 from app.rag import RAGResponse, SourceReference
 from app.schemas import Message
+from app.security_utils import sanitize_retrieved_chunk, wrap_untrusted_context
+from app import config
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +53,7 @@ async def langchain_rag_query(
     document_id: str | None = None,
     document_name: str | None = None,
     page_number: int | None = None,
+    user_id: str | None = None,
     conversation_history: Sequence[Message] | None = None,
     model: str | None = None,
     temperature: float = 0.0,
@@ -60,7 +64,7 @@ async def langchain_rag_query(
     Returns a Nexus AI RAGResponse object containing answer, sources, and metadata.
     """
     k = top_k or RAG_TOP_K
-    target_model = model or OLLAMA_MODEL
+    target_model = model or (config.LLM_MODEL if config.LLM_PROVIDER != "ollama" else OLLAMA_MODEL)
 
     # 1. Retrieve candidates using LangChain Chroma adapter
     results = await langchain_similarity_search(
@@ -69,6 +73,7 @@ async def langchain_rag_query(
         document_id=document_id,
         document_name=document_name,
         page_number=page_number,
+        user_id=user_id,
     )
 
     if not results:
@@ -85,34 +90,42 @@ async def langchain_rag_query(
             rerank_applied=False,
         )
 
-    # 2. Build context block
+    # 2. Build sanitized, untrusted-data-framed context block
     sections: list[str] = []
     for i, r in enumerate(results, 1):
         pages = ", ".join(str(p) for p in r.page_numbers)
+        safe_content = sanitize_retrieved_chunk(r.content)
         sections.append(
             f"[Source {i}] Document: {r.document_name} | Pages: {pages}\n"
-            f"{r.content}"
+            f"{safe_content}"
         )
-    context_str = "\n\n---\n\n".join(sections)
+    context_str = wrap_untrusted_context("\n\n---\n\n".join(sections))
 
-    # 3. Assemble LCEL chain with ChatPromptTemplate
-    prompt_template = ChatPromptTemplate.from_messages([
-        ("system", RAG_SYSTEM_PROMPT),
-        ("human", "CONTEXT:\n{context}\n\n---\n\nQUESTION: {question}"),
-    ])
+    # 3. Assemble LCEL chain with ChatPromptTemplate (or adapter if non-ollama provider)
+    if config.LLM_PROVIDER != "ollama":
+        answer_text, target_model = await adapter_generate_response(
+            user_message=f"CONTEXT:\n{context_str}\n\n---\n\nQUESTION: {query}",
+            system_prompt=RAG_SYSTEM_PROMPT,
+            model=target_model,
+        )
+    else:
+        prompt_template = ChatPromptTemplate.from_messages([
+            ("system", RAG_SYSTEM_PROMPT),
+            ("human", "CONTEXT:\n{context}\n\n---\n\nQUESTION: {question}"),
+        ])
 
-    llm = get_chat_model(model=target_model, temperature=temperature)
-    rag_chain = prompt_template | llm | StrOutputParser()
+        llm = get_chat_model(model=target_model, temperature=temperature)
+        rag_chain = prompt_template | llm | StrOutputParser()
 
-    # 4. Generate answer via LCEL chain invocation
-    try:
-        answer_text = await rag_chain.ainvoke({
-            "context": context_str,
-            "question": query,
-        })
-    except Exception as exc:
-        logger.error("LangChain RAG generation error: %s", exc)
-        raise RuntimeError(f"LangChain RAG pipeline failed: {exc}") from exc
+        # 4. Generate answer via LCEL chain invocation
+        try:
+            answer_text = await rag_chain.ainvoke({
+                "context": context_str,
+                "question": query,
+            })
+        except Exception as exc:
+            logger.error("LangChain RAG generation error: %s", exc)
+            raise RuntimeError(f"LangChain RAG pipeline failed: {exc}") from exc
 
     # 5. Extract sources
     sources: list[SourceReference] = []

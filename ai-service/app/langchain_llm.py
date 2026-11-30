@@ -13,6 +13,7 @@ from typing import AsyncIterator
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 
+from app import config
 from app.config import DEFAULT_SYSTEM_PROMPT, OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_TIMEOUT
 from app.llm import generate_response as custom_generate_response
 from app.schemas import Message, Role
@@ -73,7 +74,14 @@ async def langchain_generate_response(
 
     Falls back to custom generate_response if LangChain raises an exception.
     """
-    target_model = model or OLLAMA_MODEL
+    target_model = model or (config.LLM_MODEL if config.LLM_PROVIDER != "ollama" else OLLAMA_MODEL)
+    if config.LLM_PROVIDER != "ollama":
+        return await custom_generate_response(
+            user_message=user_message,
+            conversation_history=conversation_history,
+            system_prompt=system_prompt,
+            model=target_model,
+        )
     try:
         chat_llm = get_chat_model(model=target_model, temperature=temperature)
         lc_messages = _convert_to_langchain_messages(

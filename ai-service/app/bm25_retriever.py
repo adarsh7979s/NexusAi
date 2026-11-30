@@ -84,6 +84,7 @@ class IndexedDocument:
     document_name: str
     page_numbers: list[int]
     chunk_index: int
+    user_id: str = "global"
     metadata: dict = field(default_factory=dict)
     tokens: list[str] = field(default_factory=list)
     term_frequencies: Counter = field(default_factory=Counter)
@@ -112,7 +113,7 @@ class BM25Index:
         self.avgdl = 0.0
         self._total_length = 0
 
-    def add_chunk(self, chunk: TextChunk, document_id: str) -> None:
+    def add_chunk(self, chunk: TextChunk, document_id: str, user_id: str | None = None) -> None:
         """Index a single text chunk."""
         # If already present, remove first
         if chunk.chunk_id in self.docs:
@@ -126,6 +127,7 @@ class BM25Index:
         for term in tf.keys():
             self.doc_freqs[term] += 1
 
+        effective_user = user_id or (chunk.metadata or {}).get("user_id") or "global"
         self.docs[chunk.chunk_id] = IndexedDocument(
             chunk_id=chunk.chunk_id,
             content=chunk.content,
@@ -133,6 +135,7 @@ class BM25Index:
             document_name=chunk.document_name,
             page_numbers=chunk.page_numbers,
             chunk_index=chunk.chunk_index,
+            user_id=effective_user,
             metadata=chunk.metadata,
             tokens=tokens,
             term_frequencies=tf,
@@ -143,10 +146,10 @@ class BM25Index:
         self._total_length += doc_len
         self.avgdl = self._total_length / self.total_docs if self.total_docs > 0 else 0.0
 
-    def add_chunks(self, chunks: list[TextChunk], document_id: str) -> int:
+    def add_chunks(self, chunks: list[TextChunk], document_id: str, user_id: str | None = None) -> int:
         """Index multiple text chunks."""
         for chunk in chunks:
-            self.add_chunk(chunk, document_id)
+            self.add_chunk(chunk, document_id, user_id=user_id)
         return len(chunks)
 
     def remove_chunk(self, chunk_id: str) -> bool:
@@ -182,6 +185,7 @@ class BM25Index:
         document_id: str | None = None,
         document_name: str | None = None,
         page_number: int | None = None,
+        user_id: str | None = None,
     ) -> list[tuple[IndexedDocument, float]]:
         """
         Search documents using BM25Okapi scoring with optional metadata filters.
@@ -200,6 +204,8 @@ class BM25Index:
 
         # Filter candidate documents
         candidates = self.docs.values()
+        if user_id is not None:
+            candidates = [d for d in candidates if d.user_id == user_id]
         if document_id is not None:
             candidates = [d for d in candidates if d.document_id == document_id]
         if document_name is not None:

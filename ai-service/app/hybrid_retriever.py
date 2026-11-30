@@ -140,6 +140,7 @@ def retrieve_sparse(
     document_id: str | None = None,
     document_name: str | None = None,
     page_number: int | None = None,
+    user_id: str | None = None,
 ) -> list[SearchResult]:
     """
     Perform pure sparse lexical retrieval using BM25Okapi.
@@ -151,6 +152,7 @@ def retrieve_sparse(
         document_id=document_id,
         document_name=document_name,
         page_number=page_number,
+        user_id=user_id,
     )
     max_bm25_score = sparse_raw[0][1] if sparse_raw else 1.0
     return [
@@ -165,6 +167,7 @@ async def retrieve_hybrid(
     document_id: str | None = None,
     document_name: str | None = None,
     page_number: int | None = None,
+    user_id: str | None = None,
     dense_weight: float = 1.0,
     sparse_weight: float = 1.0,
     rrf_k: int = 60,
@@ -210,6 +213,7 @@ async def retrieve_hybrid(
             document_id=document_id,
             document_name=document_name,
             page_number=page_number,
+            user_id=user_id,
         )
     except Exception as exc:
         logger.warning("Dense retrieval failed: %s; falling back to sparse only", exc)
@@ -223,6 +227,7 @@ async def retrieve_hybrid(
         document_id=document_id,
         document_name=document_name,
         page_number=page_number,
+        user_id=user_id,
     )
 
     max_bm25_score = sparse_raw[0][1] if sparse_raw else 1.0

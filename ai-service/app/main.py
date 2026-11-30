@@ -8,17 +8,20 @@ Run with:
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import shutil
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Optional
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from app import config
+from app.security_utils import sanitize_filename, sanitize_user_id, verify_internal_api_key
 from app.llm import (
     check_model_available,
     check_ollama_connection,
@@ -36,7 +39,7 @@ from app.vector_store import (
     document_exists,
     sync_bm25_from_vector_store,
 )
-from app.rag import rag_query, rag_search
+from app.rag import rag_query, rag_query_stream, rag_search
 from app.retrieval_evaluator import run_retrieval_benchmark, DEFAULT_BENCHMARK_CASES
 from app.agent_graph import (
     close_sqlite_checkpointer,
@@ -126,10 +129,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Allow the React frontend (and Swagger UI) to call the API.
+# Allow the React frontend and Node.js gateway to call the API.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],       # tighten in production
+    allow_origins=config.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -171,14 +174,23 @@ async def health():
     else:
         status = "degraded"
 
+    active_model = config.LLM_MODEL if config.LLM_PROVIDER != "ollama" else config.OLLAMA_MODEL
+    active_embed = config.EMBED_MODEL if config.EMBED_PROVIDER != "ollama" else config.OLLAMA_EMBED_MODEL
+    active_url = (
+        config.LLM_BASE_URL if config.LLM_PROVIDER == "openai_compatible"
+        else ("demo://extractive" if config.LLM_PROVIDER == "demo" else config.OLLAMA_BASE_URL)
+    )
+
     return HealthStatus(
         status=status,
         ollama_connected=ollama_ok,
         model_available=model_ok,
-        model=config.OLLAMA_MODEL,
-        ollama_url=config.OLLAMA_BASE_URL,
-        embedding_model=config.OLLAMA_EMBED_MODEL,
+        model=active_model,
+        ollama_url=active_url,
+        embedding_model=active_embed,
         embedding_model_available=embed_ok,
+        llm_provider=config.LLM_PROVIDER,
+        embed_provider=config.EMBED_PROVIDER,
     )
 
 
@@ -186,7 +198,7 @@ async def health():
 # CHAT ENDPOINTS (Phase 1 — preserved)
 # ===================================================================
 
-@app.post("/chat", response_model=ChatResponse, tags=["Chat"])
+@app.post("/chat", response_model=ChatResponse, tags=["Chat"], dependencies=[Depends(verify_internal_api_key)])
 async def chat(request: ChatRequest):
     """
     Send a message and receive a complete LLM response.
@@ -219,7 +231,7 @@ async def chat(request: ChatRequest):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-@app.post("/chat/stream", tags=["Chat"])
+@app.post("/chat/stream", tags=["Chat"], dependencies=[Depends(verify_internal_api_key)])
 async def chat_stream(request: ChatRequest):
     """
     Stream the LLM response token-by-token using Server-Sent Events (SSE).
@@ -263,31 +275,38 @@ async def chat_stream(request: ChatRequest):
     "/documents/upload",
     response_model=DocumentUploadResponse,
     tags=["Documents"],
+    dependencies=[Depends(verify_internal_api_key)],
 )
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(
+    file: UploadFile = File(...),
+    user_id: Optional[str] = Form(default=None),
+):
     """
     Upload a PDF document for RAG processing.
 
     The document is:
-    1. Validated (type, size).
-    2. Saved to disk.
+    1. Validated (type, PDF magic header, size, sanitized filename).
+    2. Saved safely to disk.
     3. Text is extracted page by page.
     4. Text is split into overlapping chunks.
-    5. Each chunk is embedded via Ollama.
-    6. Chunks + embeddings are stored in ChromaDB.
+    5. Each chunk is embedded via configured provider.
+    6. Chunks + embeddings are stored in ChromaDB with optional user_id isolation.
     """
+    clean_user_id = sanitize_user_id(user_id)
+
     # --- Validate file type ---
     if not file.filename:
         raise HTTPException(status_code=400, detail="Filename is required")
 
-    ext = Path(file.filename).suffix.lower()
+    safe_name = sanitize_filename(file.filename)
+    ext = Path(safe_name).suffix.lower()
     if ext not in config.ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported file type '{ext}'. Allowed: {', '.join(config.ALLOWED_EXTENSIONS)}",
         )
 
-    # --- Validate file size ---
+    # --- Validate file size & PDF header ---
     contents = await file.read()
     if len(contents) > config.MAX_UPLOAD_SIZE_BYTES:
         raise HTTPException(
@@ -297,15 +316,22 @@ async def upload_document(file: UploadFile = File(...)):
     if len(contents) == 0:
         raise HTTPException(status_code=400, detail="File is empty")
 
-    # --- Generate document ID (hash-based to avoid duplicates) ---
-    file_hash = hashlib.sha256(contents).hexdigest()[:16]
-    document_id = f"{Path(file.filename).stem}_{file_hash}"
+    if not contents.lstrip().startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Invalid PDF file header")
 
-    # Check for duplicate
-    if document_exists(document_id):
+    # --- Generate document ID (hash-based, user-scoped when user_id is present) ---
+    file_hash = hashlib.sha256(contents).hexdigest()[:16]
+    if clean_user_id:
+        user_hash = hashlib.sha256(clean_user_id.encode("utf-8")).hexdigest()[:8]
+        document_id = f"{Path(safe_name).stem}_{user_hash}_{file_hash}"
+    else:
+        document_id = f"{Path(safe_name).stem}_{file_hash}"
+
+    # Check for duplicate within user's scope
+    if document_exists(document_id, user_id=clean_user_id):
         raise HTTPException(
             status_code=409,
-            detail=f"Document '{file.filename}' has already been uploaded (ID: {document_id})",
+            detail=f"Document '{safe_name}' has already been uploaded (ID: {document_id})",
         )
 
     # --- Save to disk ---
@@ -313,7 +339,8 @@ async def upload_document(file: UploadFile = File(...)):
     try:
         save_path.write_bytes(contents)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to save file: {exc}")
+        logger.error("Failed to save uploaded file '%s': %s", document_id, exc)
+        raise HTTPException(status_code=500, detail="Failed to store uploaded file")
 
     # --- Extract text ---
     try:
@@ -326,8 +353,11 @@ async def upload_document(file: UploadFile = File(...)):
         save_path.unlink(missing_ok=True)
         raise HTTPException(
             status_code=400,
-            detail=f"PDF '{file.filename}' has no extractable text (may be image-only or encrypted)",
+            detail=f"PDF '{safe_name}' has no extractable text (may be image-only or encrypted)",
         )
+
+    # Preserve original sanitized filename rather than hashed save_path stem
+    doc_text.filename = safe_name
 
     # --- Chunk ---
     chunks = chunk_document(
@@ -346,29 +376,36 @@ async def upload_document(file: UploadFile = File(...)):
         embeddings = await generate_embeddings_batch(texts)
     except Exception as exc:
         save_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=500, detail=f"Embedding generation failed: {exc}")
+        logger.error("Embedding generation failed for '%s': %s", document_id, exc)
+        raise HTTPException(status_code=500, detail="Embedding generation failed")
 
     # --- Store in ChromaDB ---
-    stored = store_chunks(chunks, embeddings, document_id=document_id)
+    stored = store_chunks(chunks, embeddings, document_id=document_id, user_id=clean_user_id)
 
     logger.info(
-        "Uploaded '%s': %d pages, %d chunks, %d stored",
-        file.filename, doc_text.total_pages, len(chunks), stored,
+        "Uploaded '%s' (user=%s): %d pages, %d chunks, %d stored",
+        safe_name, clean_user_id or "global", doc_text.total_pages, len(chunks), stored,
     )
 
     return DocumentUploadResponse(
         document_id=document_id,
-        filename=file.filename,
+        filename=safe_name,
         total_pages=doc_text.total_pages,
         total_chunks=stored,
-        message=f"Document '{file.filename}' uploaded and processed successfully",
+        message=f"Document '{safe_name}' uploaded and processed successfully",
     )
 
 
-@app.get("/documents", response_model=DocumentListResponse, tags=["Documents"])
-async def get_documents():
-    """List all uploaded documents."""
-    docs = list_documents()
+@app.get(
+    "/documents",
+    response_model=DocumentListResponse,
+    tags=["Documents"],
+    dependencies=[Depends(verify_internal_api_key)],
+)
+async def get_documents(user_id: Optional[str] = Query(default=None)):
+    """List uploaded documents (scoped by user_id when provided)."""
+    clean_user_id = sanitize_user_id(user_id)
+    docs = list_documents(user_id=clean_user_id)
     return DocumentListResponse(
         documents=[
             DocumentInfoResponse(
@@ -387,10 +424,15 @@ async def get_documents():
     "/documents/{document_id}/delete",
     response_model=DocumentDeleteResponse,
     tags=["Documents"],
+    dependencies=[Depends(verify_internal_api_key)],
 )
-async def delete_doc(document_id: str):
+async def delete_doc(
+    document_id: str,
+    user_id: Optional[str] = Query(default=None),
+):
     """Delete a document and all its chunks from the vector store."""
-    deleted = delete_document(document_id)
+    clean_user_id = sanitize_user_id(user_id)
+    deleted = delete_document(document_id, user_id=clean_user_id)
 
     if deleted == 0:
         raise HTTPException(
@@ -398,8 +440,9 @@ async def delete_doc(document_id: str):
             detail=f"Document '{document_id}' not found",
         )
 
-    # Also remove the file from disk
-    for f in config.UPLOAD_DIR.glob(f"{document_id}.*"):
+    # Also remove the file from disk safely
+    safe_doc_id = Path(document_id).name
+    for f in config.UPLOAD_DIR.glob(f"{safe_doc_id}.*"):
         f.unlink(missing_ok=True)
 
     return DocumentDeleteResponse(
@@ -413,7 +456,7 @@ async def delete_doc(document_id: str):
 # RAG ENDPOINTS (Phase 2 + Phase 3 Advanced RAG)
 # ===================================================================
 
-@app.post("/rag/query", response_model=RAGQueryResponse, tags=["RAG"])
+@app.post("/rag/query", response_model=RAGQueryResponse, tags=["RAG"], dependencies=[Depends(verify_internal_api_key)])
 async def rag_query_endpoint(request: RAGQueryRequest):
     """
     Ask a question and get an answer based on uploaded documents.
@@ -425,7 +468,8 @@ async def rag_query_endpoint(request: RAGQueryRequest):
     - Metadata Filtering (by document_id, document_name, page_number)
     """
     try:
-        result = await rag_query(
+        clean_user_id = sanitize_user_id(request.user_id)
+        kwargs: dict = dict(
             query=request.query,
             top_k=request.top_k,
             document_id=request.document_id,
@@ -438,6 +482,9 @@ async def rag_query_endpoint(request: RAGQueryRequest):
             conversation_history=request.conversation_history,
             pipeline=request.pipeline,
         )
+        if clean_user_id is not None:
+            kwargs["user_id"] = clean_user_id
+        result = await rag_query(**kwargs)
         return RAGQueryResponse(
             answer=result.answer,
             model=result.model,
@@ -466,7 +513,43 @@ async def rag_query_endpoint(request: RAGQueryRequest):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-@app.post("/rag/search", response_model=RAGSearchResponse, tags=["RAG"])
+@app.post("/rag/query/stream", tags=["RAG"], dependencies=[Depends(verify_internal_api_key)])
+async def rag_query_stream_endpoint(request: RAGQueryRequest):
+    """Stream RAG retrieval sources/metadata followed by LLM tokens via SSE."""
+    clean_user_id = sanitize_user_id(request.user_id)
+
+    async def event_generator():
+        try:
+            async for event in rag_query_stream(
+                query=request.query,
+                top_k=request.top_k,
+                document_id=request.document_id,
+                document_name=request.document_name,
+                page_number=request.page_number,
+                user_id=clean_user_id,
+                retrieval_mode=request.retrieval_mode.value,
+                enable_query_rewriting=request.enable_query_rewriting,
+                enable_reranking=request.enable_reranking,
+                rerank_method=request.rerank_method or "llm",
+                conversation_history=request.conversation_history,
+                pipeline=request.pipeline,
+            ):
+                if event.get("type") == "done":
+                    yield "data: [DONE]\n\n"
+                else:
+                    yield f"data: {json.dumps(event)}\n\n"
+        except Exception as exc:
+            logger.error("RAG streaming failed: %s", exc)
+            yield f"data: {json.dumps({'type': 'error', 'error': str(exc)})}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+    )
+
+
+@app.post("/rag/search", response_model=RAGSearchResponse, tags=["RAG"], dependencies=[Depends(verify_internal_api_key)])
 async def rag_search_endpoint(request: RAGSearchRequest):
     """
     Search for relevant document chunks without generating an LLM answer.
@@ -477,7 +560,8 @@ async def rag_search_endpoint(request: RAGSearchRequest):
     - Metadata Filtering (document_id, document_name, page_number)
     """
     try:
-        results = await rag_search(
+        clean_user_id = sanitize_user_id(request.user_id)
+        kwargs: dict = dict(
             query=request.query,
             top_k=request.top_k,
             document_id=request.document_id,
@@ -487,6 +571,9 @@ async def rag_search_endpoint(request: RAGSearchRequest):
             enable_reranking=request.enable_reranking,
             rerank_method=request.rerank_method or "llm",
         )
+        if clean_user_id is not None:
+            kwargs["user_id"] = clean_user_id
+        results = await rag_search(**kwargs)
         return RAGSearchResponse(
             results=[
                 SearchResultResponse(
@@ -511,7 +598,7 @@ async def rag_search_endpoint(request: RAGSearchRequest):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-@app.post("/rag/evaluate", response_model=EvaluationReportResponse, tags=["RAG"])
+@app.post("/rag/evaluate", response_model=EvaluationReportResponse, tags=["RAG"], dependencies=[Depends(verify_internal_api_key)])
 async def evaluate_rag_endpoint(top_k: int = 3):
     """
     Run empirical retrieval evaluation comparing:
@@ -539,7 +626,7 @@ async def evaluate_rag_endpoint(top_k: int = 3):
 # AGENT ENDPOINTS (Phase 5: LangGraph & Agentic AI)
 # ===================================================================
 
-@app.post("/agent/chat", response_model=AgentChatResponse, tags=["Agent"])
+@app.post("/agent/chat", response_model=AgentChatResponse, tags=["Agent"], dependencies=[Depends(verify_internal_api_key)])
 async def agent_chat_endpoint(request: AgentChatRequest):
     """
     Chat with the autonomous Nexus AI agent using stateful LangGraph workflows.
@@ -548,6 +635,7 @@ async def agent_chat_endpoint(request: AgentChatRequest):
     """
     start_time = time.perf_counter()
     try:
+        clean_user_id = sanitize_user_id(request.user_id)
         history_dicts = [
             {"role": msg.role.value if hasattr(msg.role, "value") else str(msg.role), "content": msg.content}
             for msg in request.conversation_history
@@ -559,6 +647,7 @@ async def agent_chat_endpoint(request: AgentChatRequest):
             conversation_history=history_dicts,
             approval_status=request.approval_status,
             custom_app=agent_app,
+            user_id=clean_user_id,
         )
 
         duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
@@ -583,6 +672,8 @@ async def agent_chat_endpoint(request: AgentChatRequest):
             for c in state.get("citations", [])
         ]
 
+        active_model = config.LLM_MODEL if config.LLM_PROVIDER != "ollama" else config.OLLAMA_MODEL
+
         return AgentChatResponse(
             answer=state.get("final_answer", ""),
             status=state.get("execution_status", "completed"),
@@ -593,7 +684,7 @@ async def agent_chat_endpoint(request: AgentChatRequest):
             pending_action=state.get("pending_action"),
             retry_count=state.get("retry_count", 0),
             duration_ms=duration_ms,
-            model=config.OLLAMA_MODEL,
+            model=active_model,
         )
     except Exception as exc:
         logger.error("Agent execution failed: %s", exc)

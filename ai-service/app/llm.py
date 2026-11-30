@@ -20,7 +20,14 @@ from typing import AsyncIterator
 
 from ollama import AsyncClient, ResponseError
 
+from app import config
 from app.config import OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_TIMEOUT, DEFAULT_SYSTEM_PROMPT
+from app.inference import (
+    check_openai_compatible_health,
+    demo_generate_response,
+    openai_compatible_chat,
+    openai_compatible_chat_stream,
+)
 from app.schemas import Message, Role
 
 logger = logging.getLogger(__name__)
@@ -60,7 +67,11 @@ def _build_messages(
 # ------------------------------------------------------------------
 
 async def check_ollama_connection() -> bool:
-    """Return True if the Ollama server responds to a simple request."""
+    """Return True if the configured LLM backend is reachable."""
+    if config.LLM_PROVIDER == "demo":
+        return True
+    if config.LLM_PROVIDER == "openai_compatible":
+        return await check_openai_compatible_health()
     try:
         client = _get_client()
         await client.list()
@@ -72,6 +83,10 @@ async def check_ollama_connection() -> bool:
 
 async def check_model_available(model: str | None = None) -> bool:
     """Return True if *model* (default: configured model) is available."""
+    if config.LLM_PROVIDER == "demo":
+        return True
+    if config.LLM_PROVIDER == "openai_compatible":
+        return await check_openai_compatible_health()
     target = model or OLLAMA_MODEL
     try:
         client = _get_client()
@@ -109,8 +124,18 @@ async def generate_response(
     RuntimeError
         On any other unexpected failure.
     """
-    target_model = model or OLLAMA_MODEL
+    target_model = model or (config.LLM_MODEL if config.LLM_PROVIDER != "ollama" else OLLAMA_MODEL)
     messages = _build_messages(user_message, conversation_history, system_prompt)
+
+    if config.LLM_PROVIDER == "demo":
+        return demo_generate_response(messages)
+
+    if config.LLM_PROVIDER == "openai_compatible":
+        try:
+            return await openai_compatible_chat(messages=messages, model=target_model)
+        except Exception as exc:
+            logger.error("OpenAI-compatible LLM error: %s", exc)
+            raise RuntimeError(f"Inference provider failed: {exc}") from exc
 
     try:
         client = _get_client()
@@ -150,8 +175,19 @@ async def generate_response_stream(
 
     Raises the same exceptions as :func:`generate_response`.
     """
-    target_model = model or OLLAMA_MODEL
+    target_model = model or (config.LLM_MODEL if config.LLM_PROVIDER != "ollama" else OLLAMA_MODEL)
     messages = _build_messages(user_message, conversation_history, system_prompt)
+
+    if config.LLM_PROVIDER == "demo":
+        text, _ = demo_generate_response(messages)
+        for token in text.split(" "):
+            yield token + " "
+        return
+
+    if config.LLM_PROVIDER == "openai_compatible":
+        async for token in openai_compatible_chat_stream(messages=messages, model=target_model):
+            yield token
+        return
 
     try:
         client = _get_client()

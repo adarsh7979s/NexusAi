@@ -1,0 +1,81 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 2
+/Kids [ 4 0 R 5 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents <<
+/Length 1003
+>>
+stream
+BT /F1 13 Tf 50 735 Td (NexusCorp Company Overview and Financial Summary FY2025 - Page 1) Tj ET BT /F1 10 Tf 50 700 Td (Organization Profile: NexusCorp Inc. builds private enterprise knowledge and agentic AI platforms.) Tj ET BT /F1 10 Tf 50 678 Td (Headquarters: Bahnhofstrasse 42, Zurich, Switzerland; US Engineering Hub in Austin, Texas.) Tj ET BT /F1 10 Tf 50 656 Td (Executive Leadership: Chief Executive Officer Dr. Elena Rostova; Chief Technology Officer Marcus Vance.) Tj ET BT /F1 10 Tf 50 634 Td (FY2025 Q3 Revenue: NexusCorp recorded $450,000 in recognized enterprise licensing revenue in Q3.) Tj ET BT /F1 10 Tf 50 612 Td (Annual Recurring Revenue: FY2025 closing ARR reached $1.85 million across 38 enterprise customers.) Tj ET BT /F1 10 Tf 50 590 Td (Operating Margin: Gross software margin improved to 84 percent following local inference optimizations.) Tj ET BT /F1 10 Tf 50 568 Td (Headcount: 46 full-time engineers, researchers, and enterprise customer reliability specialists.) Tj ET
+endstream
+>>
+endobj
+5 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents <<
+/Length 739
+>>
+stream
+BT /F1 13 Tf 50 735 Td (NexusCorp Strategic Roadmap and Global Operations - Page 2) Tj ET BT /F1 10 Tf 50 700 Td (Primary Product: Nexus AI Enterprise Assistant combining Hybrid RAG and LangGraph orchestration.) Tj ET BT /F1 10 Tf 50 678 Td (Regional Presence: EMEA headquarters in Zurich, North America R&D in Austin, APAC sales office in Tokyo.) Tj ET BT /F1 10 Tf 50 656 Td (Strategic Focus 2026: Zero-trust multi-tenant workspace isolation and deterministic audit trails.) Tj ET BT /F1 10 Tf 50 634 Td (Customer Retention: Net Dollar Retention stood at 118 percent across annual enterprise contracts.) Tj ET BT /F1 10 Tf 50 612 Td (Compliance Posture: SOC 2 Type II audit completed in October 2025 with zero critical exceptions.) Tj ET
+endstream
+>>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000119 00000 n 
+0000000168 00000 n 
+0000001383 00000 n 
+trailer
+<<
+/Size 6
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+2333
+%%EOF

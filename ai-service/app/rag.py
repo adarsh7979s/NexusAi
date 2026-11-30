@@ -18,10 +18,11 @@ from typing import Literal, Sequence
 from app.config import RAG_SYSTEM_PROMPT, RAG_TOP_K
 from app.embeddings import generate_embedding
 from app.hybrid_retriever import retrieve_hybrid, retrieve_sparse
-from app.llm import generate_response
+from app.llm import generate_response, generate_response_stream
 from app.query_rewriter import rewrite_query
 from app.reranker import rerank_results, RerankMethod
 from app.schemas import Message
+from app.security_utils import sanitize_retrieved_chunk, wrap_untrusted_context
 from app.vector_store import SearchResult, search_similar
 
 logger = logging.getLogger(__name__)
@@ -62,18 +63,19 @@ class RAGResponse:
 # ---------------------------------------------------------------------------
 
 def _build_context_block(results: list[SearchResult]) -> str:
-    """Format retrieved chunks into a context block for the LLM prompt."""
+    """Format retrieved chunks into an untrusted-data framed context block."""
     if not results:
         return "No relevant documents were found."
 
     sections: list[str] = []
     for i, r in enumerate(results, 1):
         pages = ", ".join(str(p) for p in r.page_numbers)
+        safe_content = sanitize_retrieved_chunk(r.content)
         sections.append(
             f"[Source {i}] Document: {r.document_name} | Pages: {pages}\n"
-            f"{r.content}"
+            f"{safe_content}"
         )
-    return "\n\n---\n\n".join(sections)
+    return wrap_untrusted_context("\n\n---\n\n".join(sections))
 
 
 def _build_rag_user_message(query: str, context: str) -> str:
@@ -113,6 +115,7 @@ async def rag_search(
     document_id: str | None = None,
     document_name: str | None = None,
     page_number: int | None = None,
+    user_id: str | None = None,
     retrieval_mode: RetrievalMode = "hybrid",
     enable_reranking: bool = False,
     rerank_method: RerankMethod = "llm",
@@ -130,6 +133,7 @@ async def rag_search(
             document_id=document_id,
             document_name=document_name,
             page_number=page_number,
+            user_id=user_id,
         )
     elif retrieval_mode == "sparse":
         results = retrieve_sparse(
@@ -138,6 +142,7 @@ async def rag_search(
             document_id=document_id,
             document_name=document_name,
             page_number=page_number,
+            user_id=user_id,
         )
     elif retrieval_mode == "hybrid":
         results = await retrieve_hybrid(
@@ -146,6 +151,7 @@ async def rag_search(
             document_id=document_id,
             document_name=document_name,
             page_number=page_number,
+            user_id=user_id,
         )
     else:
         # Fallback to hybrid
@@ -155,6 +161,7 @@ async def rag_search(
             document_id=document_id,
             document_name=document_name,
             page_number=page_number,
+            user_id=user_id,
         )
 
     # Optional Reranking
@@ -175,6 +182,7 @@ async def rag_query(
     document_id: str | None = None,
     document_name: str | None = None,
     page_number: int | None = None,
+    user_id: str | None = None,
     retrieval_mode: RetrievalMode = "hybrid",
     enable_query_rewriting: bool = False,
     enable_reranking: bool = False,
@@ -198,6 +206,7 @@ async def rag_query(
             document_id=document_id,
             document_name=document_name,
             page_number=page_number,
+            user_id=user_id,
             conversation_history=conversation_history,
         )
         lc_response.pipeline = "langchain"
@@ -222,6 +231,7 @@ async def rag_query(
         document_id=document_id,
         document_name=document_name,
         page_number=page_number,
+        user_id=user_id,
         retrieval_mode=retrieval_mode,
         enable_reranking=enable_reranking,
         rerank_method=rerank_method,
@@ -269,3 +279,127 @@ async def rag_query(
         retrieval_mode=retrieval_mode,
         rerank_applied=enable_reranking,
     )
+
+
+async def rag_query_stream(
+    query: str,
+    top_k: int | None = None,
+    document_id: str | None = None,
+    document_name: str | None = None,
+    page_number: int | None = None,
+    user_id: str | None = None,
+    retrieval_mode: RetrievalMode = "hybrid",
+    enable_query_rewriting: bool = False,
+    enable_reranking: bool = False,
+    rerank_method: RerankMethod = "llm",
+    conversation_history: Sequence[Message] | None = None,
+    pipeline: str | None = None,
+):
+    """
+    Async generator streaming RAG retrieval metadata/citations first,
+    then LLM answer tokens, then completion metadata.
+    """
+    from app import config
+    selected_pipeline = pipeline or getattr(config, "RAG_PIPELINE", "custom")
+
+    if selected_pipeline == "langchain":
+        resp = await rag_query(
+            query=query,
+            top_k=top_k,
+            document_id=document_id,
+            document_name=document_name,
+            page_number=page_number,
+            user_id=user_id,
+            retrieval_mode=retrieval_mode,
+            enable_query_rewriting=enable_query_rewriting,
+            enable_reranking=enable_reranking,
+            rerank_method=rerank_method,
+            conversation_history=conversation_history,
+            pipeline="langchain",
+        )
+        yield {
+            "type": "metadata",
+            "sources": [
+                {
+                    "document_name": s.document_name,
+                    "page_numbers": s.page_numbers,
+                    "chunk_preview": s.chunk_preview,
+                    "relevance_score": s.relevance_score,
+                }
+                for s in resp.sources
+            ],
+            "retrieval_mode": resp.retrieval_mode,
+            "rerank_applied": resp.rerank_applied,
+            "was_rewritten": resp.was_rewritten,
+            "rewritten_query": resp.rewritten_query,
+            "pipeline": "langchain",
+            "context_chunks_used": resp.context_chunks_used,
+            "model": resp.model,
+        }
+        yield {"type": "token", "token": resp.answer}
+        yield {"type": "done"}
+        return
+
+    effective_query = query
+    was_rewritten = False
+    if enable_query_rewriting and conversation_history:
+        rewritten, was_rewritten = await rewrite_query(
+            query=query,
+            conversation_history=conversation_history,
+        )
+        if was_rewritten:
+            effective_query = rewritten
+
+    results = await rag_search(
+        query=effective_query,
+        top_k=top_k,
+        document_id=document_id,
+        document_name=document_name,
+        page_number=page_number,
+        user_id=user_id,
+        retrieval_mode=retrieval_mode,
+        enable_reranking=enable_reranking,
+        rerank_method=rerank_method,
+    )
+
+    sources = _results_to_sources(results)
+    active_model = config.LLM_MODEL if config.LLM_PROVIDER != "ollama" else config.OLLAMA_MODEL
+
+    yield {
+        "type": "metadata",
+        "sources": [
+            {
+                "document_name": s.document_name,
+                "page_numbers": s.page_numbers,
+                "chunk_preview": s.chunk_preview,
+                "relevance_score": s.relevance_score,
+            }
+            for s in sources
+        ],
+        "retrieval_mode": retrieval_mode,
+        "rerank_applied": enable_reranking,
+        "was_rewritten": was_rewritten,
+        "rewritten_query": effective_query if was_rewritten else None,
+        "pipeline": "custom",
+        "context_chunks_used": len(results),
+        "model": active_model,
+    }
+
+    if not results:
+        yield {
+            "type": "token",
+            "token": "I could not find any relevant information in the uploaded documents. Please make sure documents have been uploaded before asking questions.",
+        }
+        yield {"type": "done"}
+        return
+
+    context = _build_context_block(results)
+    user_message = _build_rag_user_message(effective_query, context)
+
+    async for token in generate_response_stream(
+        user_message=user_message,
+        system_prompt=RAG_SYSTEM_PROMPT,
+    ):
+        yield {"type": "token", "token": token}
+
+    yield {"type": "done"}

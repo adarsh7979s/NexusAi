@@ -22,7 +22,13 @@ from dataclasses import dataclass
 
 from ollama import AsyncClient, ResponseError
 
+from app import config
 from app.config import OLLAMA_BASE_URL, OLLAMA_EMBED_MODEL, OLLAMA_TIMEOUT
+from app.inference import (
+    check_openai_compatible_health,
+    demo_embed_text,
+    openai_compatible_embed,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +85,12 @@ async def generate_embedding(
     RuntimeError
         On any other failure.
     """
-    target_model = model or OLLAMA_EMBED_MODEL
+    target_model = model or (config.EMBED_MODEL if config.EMBED_PROVIDER != "ollama" else OLLAMA_EMBED_MODEL)
+    if config.EMBED_PROVIDER == "demo":
+        return demo_embed_text(text)
+    if config.EMBED_PROVIDER == "openai_compatible":
+        return await openai_compatible_embed(text, model=target_model)
+
     try:
         client = _get_client()
         result = await client.embed(model=target_model, input=text)
@@ -126,7 +137,11 @@ async def generate_embeddings_batch(
 
 
 async def check_embed_model_available(model: str | None = None) -> bool:
-    """Return True if the embedding model is available in Ollama."""
+    """Return True if the configured embedding model is available."""
+    if config.EMBED_PROVIDER == "demo":
+        return True
+    if config.EMBED_PROVIDER == "openai_compatible":
+        return await check_openai_compatible_health()
     target = model or OLLAMA_EMBED_MODEL
     try:
         client = _get_client()

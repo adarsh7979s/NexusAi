@@ -142,15 +142,21 @@ async def rerank_results(
     scored_candidates: list[tuple[SearchResult, float]] = []
 
     if method == "llm":
-        client = AsyncClient(host=OLLAMA_BASE_URL, timeout=OLLAMA_TIMEOUT)
-        for candidate in candidates:
-            score = await _score_candidate_with_llm(
-                query=query,
-                candidate=candidate,
-                client=client,
-                model=target_model,
-            )
-            scored_candidates.append((candidate, score))
+        from app import config
+        if config.LLM_PROVIDER != "ollama":
+            for candidate in candidates:
+                score = _lexical_cross_score(query, candidate.content)
+                scored_candidates.append((candidate, score))
+        else:
+            client = AsyncClient(host=OLLAMA_BASE_URL, timeout=OLLAMA_TIMEOUT)
+            for candidate in candidates:
+                score = await _score_candidate_with_llm(
+                    query=query,
+                    candidate=candidate,
+                    client=client,
+                    model=target_model,
+                )
+                scored_candidates.append((candidate, score))
     else:
         # Fast cross-scoring
         for candidate in candidates:

@@ -267,6 +267,7 @@ async def run_agent(
     approval_status: str | None = None,
     max_retries: int = 2,
     custom_app: Any | None = None,
+    user_id: str | None = None,
 ) -> AgentState:
     """
     Execute the agent workflow for a query within a specific thread session.
@@ -277,6 +278,7 @@ async def run_agent(
     initial_state: AgentState = {
         "query": query,
         "thread_id": thread_id,
+        "user_id": user_id,
         "conversation_history": conversation_history or [],
         "retry_count": 0,
         "max_retries": max_retries,

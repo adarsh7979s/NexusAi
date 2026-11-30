@@ -34,11 +34,12 @@ class SearchDocumentsInput(BaseModel):
     top_k: int = Field(default=5, ge=1, le=10, description="Maximum number of chunks to retrieve")
 
 
-async def search_documents_tool(query: str, top_k: int = 5) -> Dict[str, Any]:
+async def search_documents_tool(query: str, top_k: int = 5, user_id: Optional[str] = None) -> Dict[str, Any]:
     """Search all uploaded enterprise documents using hybrid retrieval and reranking."""
     results = await rag_search(
         query=query,
         top_k=top_k,
+        user_id=user_id,
         retrieval_mode="hybrid",
         enable_reranking=True,
         rerank_method="cross_score",
@@ -63,9 +64,9 @@ async def search_documents_tool(query: str, top_k: int = 5) -> Dict[str, Any]:
 # Tool 2: Document Metadata
 # ---------------------------------------------------------------------------
 
-async def list_available_documents_tool() -> Dict[str, Any]:
+async def list_available_documents_tool(user_id: Optional[str] = None) -> Dict[str, Any]:
     """List all enterprise documents currently indexed in Nexus AI."""
-    docs = vector_store.list_documents()
+    docs = vector_store.list_documents(user_id=user_id) if user_id is not None else vector_store.list_documents()
     return {
         "total_documents": len(docs),
         "documents": [
@@ -94,9 +95,10 @@ async def search_specific_document_tool(
     query: str,
     document_name_or_id: str,
     top_k: int = 5,
+    user_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Search within a specifically targeted document."""
-    docs = vector_store.list_documents()
+    docs = vector_store.list_documents(user_id=user_id) if user_id is not None else vector_store.list_documents()
     target_id: Optional[str] = None
     target_name: Optional[str] = None
 
@@ -122,6 +124,7 @@ async def search_specific_document_tool(
         query=query,
         top_k=top_k,
         document_id=target_id,
+        user_id=user_id,
         retrieval_mode="hybrid",
         enable_reranking=True,
         rerank_method="cross_score",
@@ -338,12 +341,16 @@ def calculate_tool(expression: str) -> Dict[str, Any]:
 # Tool 5: Sensitive Action (Requires Human Approval)
 # ---------------------------------------------------------------------------
 
-def export_document_summary_tool(document_id: str, summary_format: str = "markdown") -> Dict[str, Any]:
+def export_document_summary_tool(
+    document_id: str,
+    summary_format: str = "markdown",
+    user_id: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Simulated sensitive action that packages an export of an enterprise document summary.
     Designated for human-in-the-loop approval.
     """
-    docs = vector_store.list_documents()
+    docs = vector_store.list_documents(user_id=user_id) if user_id is not None else vector_store.list_documents()
     matched = next((d for d in docs if d.document_id == document_id or d.document_name == document_id), None)
     if not matched:
         return {
